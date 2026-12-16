@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Delfos — O Oráculo</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  /* ===== CORES (mude aqui para mudar o visual todo) ===== */
+  :root {
+    --noite: #1b1650;
+    --noite-clara: #2e2a7a;
+    --ouro: #e8b84a;
+    --marmore: #ece5d3;
+    --tinta: #14102e;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--tinta); color: var(--marmore);
+    font-family: "VT323", monospace; font-size: 22px;
+    display: flex; justify-content: center; align-items: flex-start;
+  }
+  h1, h2 { font-family: "Press Start 2P", monospace; font-weight: normal; color: var(--ouro); line-height: 1.5; }
+  h1 { font-size: 22px; } h2 { font-size: 14px; }
+
+  #jogo { width: 100%; max-width: 760px; padding: 16px; }
+  .tela { display: none; }
+  .tela.ativa { display: block; }
+
+  /* Moldura das cenas: imagens ficam "pixeladas" (sem suavizar) */
+  .cena { position: relative; width: 100%; border: 4px solid var(--ouro); background: #000; }
+  .cena img, .cena canvas { display: block; width: 100%; image-rendering: pixelated; }
+
+  /* Área clicável sobre o templo (posição ajustável em CONFIG, no JS) */
+  #areaTemplo {
+    position: absolute; cursor: pointer; border: 2px dashed transparent;
+  }
+  #areaTemplo:hover, #areaTemplo:focus-visible { border-color: var(--ouro); background: rgba(232,184,74,.18); outline: none; }
+
+  button {
+    font-family: "Press Start 2P", monospace; font-size: 11px; line-height: 1.6;
+    background: var(--noite-clara); color: var(--marmore);
+    border: 3px solid var(--ouro); padding: 10px 12px; cursor: pointer;
+  }
+  button:hover, button:focus-visible { background: var(--ouro); color: var(--tinta); outline: none; }
+  button.ouvido { opacity: .55; }
+  button.visao { background: var(--ouro); color: var(--tinta); }
+
+  .caixa { border: 4px solid var(--ouro); background: var(--noite); padding: 14px; margin-top: 10px; }
+  #fala { min-height: 5.5em; margin: 0 0 12px; line-height: 1.25; }
+  #opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .centro { text-align: center; padding: 40px 8px; }
+  .dica { margin: 8px 0 0; opacity: .8; }
+  @media (prefers-reduced-motion: no-preference) { #cenaPitia canvas, #cenaPitia img { transition: filter .4s; } }
+</style>
+</head>
+<body>
+<main id="jogo">
+
+  <!-- ========== TELA 1: MENU ========== -->
+  <section id="menu" class="tela ativa">
+    <div class="centro">
+      <h1>DELFOS</h1>
+      <p>O umbigo do mundo grego.<br>Suba até o templo de Apolo e consulte a Pítia.</p>
+      <button id="btnComecar">Entrar em Delfos</button>
+    </div>
+  </section>
+
+  <!-- ========== TELA 2: CIDADE DE DELFOS (imagem clicável) ========== -->
+  <section id="cidade" class="tela">
+    <div class="topo">
+      <h2>Santuário de Delfos</h2>
+      <button id="btnMenu">Menu</button>
+    </div>
+    <div class="cena" id="cenaCidade">
+      <!-- A imagem (ou o desenho de reserva) é colocada aqui pelo JS -->
+      <div id="areaTemplo" role="button" tabindex="0" aria-label="Entrar no Templo de Apolo"></div>
+    </div>
+    <p class="dica">Clique no Templo de Apolo para entrar.</p>
+  </section>
+
+  <!-- ========== TELA 3: TEMPLO / PÍTIA ========== -->
+  <section id="templo" class="tela">
+    <div class="topo">
+      <h2>Templo de Apolo</h2>
+      <button id="btnSair">Sair do templo</button>
+    </div>
+    <div class="cena" id="cenaPitia"></div>
+    <div class="caixa">
+      <p id="fala"></p>
+      <div id="opcoes"></div>
+    </div>
+  </section>
+
+  <!-- ========== TELA 4: VISÃO (linha do tempo até a queda) ========== -->
+  <section id="visaoTela" class="tela">
+    <div class="topo">
+      <h2>A visão da Pítia</h2>
+    </div>
+    <div class="cena" id="cenaVisao"></div>
+    <div class="caixa">
+      <h2 id="visaoTitulo"></h2>
+      <p id="visaoTexto"></p>
+      <div id="opcoesVisao"></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* =====================================================================
+   JOGO DE DELFOS — JavaScript simples, tudo comentado.
+
+   COMO TROCAR AS IMAGENS:
+   1) Coloque os arquivos na mesma pasta deste HTML (ex.: delfos.png).
+   2) Escreva o nome do arquivo em IMAGENS, logo abaixo.
+   3) Se o campo ficar vazio ("") o jogo usa um desenho em pixels de reserva.
+   ===================================================================== */
+
+const IMAGENS = {
+  cidade: "",   // imagem pixelada de Delfos (a que você enviou, em pixel art)
+  pitia:  "",   // cena da Pítia com a bola de cristal (estilo vidente de Stardew)
+  // Imagens opcionais, uma para cada momento da visão (mesma ordem de VISAO):
+  visao: ["", "", "", "", "", ""]
+};
+
+/* Onde fica o templo clicável sobre a imagem da cidade (em % da imagem).
+   Se trocar a imagem, ajuste estes quatro números até cobrir o templo. */
+const AREA_TEMPLO = { esquerda: 30, topo: 24, largura: 40, altura: 30 };
+
+/* ---------------------------------------------------------------------
+   TEXTOS DA PÍTIA — cada item é uma opção de conversa.
+   Edite os textos à vontade.
+   --------------------------------------------------------------------- */
+const CONVERSAS = [
+  {
+    id: "ela",
+    botao: "Quem é você?",
+    texto: "Sou a Pítia, sacerdotisa de Apolo. Não sou eu quem fala: o deus fala por mim. " +
+           "Fui escolhida entre as mulheres de Delfos e, enquanto sirvo, deixo a vida comum para trás. " +
+           "Houve épocas em que três de nós se revezavam, pois muitos vinham consultar."
+  },
+  {
+    id: "templo",
+    botao: "Fale do templo",
+    texto: "Aqui Apolo é honrado. Sobre a porta está escrito “Conhece-te a ti mesmo”. " +
+           "O templo já queimou e já ruiu em terremotos, e sempre foi reerguido, " +
+           "porque os gregos sempre voltaram a Delfos, trazendo ofertas de todas as cidades."
+  },
+  {
+    id: "oraculo",
+    botao: "Como funciona o oráculo?",
+    texto: "Os consulentes purificam-se, oferecem sacrifícios e fazem a pergunta. " +
+           "Eu me sento sobre o tripé, na sala mais interna, e o deus me toma. " +
+           "Os sacerdotes ouvem minhas palavras e as transformam em versos. " +
+           "Dizem que elas são obscuras de propósito: quem ouve precisa interpretá-las."
+  }
+];
+
+/* ---------------------------------------------------------------------
+   A VISÃO — acontecimentos de Delfos até a queda.
+   Cada item vira uma "página" da visão. Pode acrescentar ou remover.
+   --------------------------------------------------------------------- */
+const VISAO = [
+  { titulo: "O começo",
+    texto: "Vejo uma montanha e um dragão chamado Píton. Apolo o derrota e toma o lugar para si. " +
+           "Nasce o santuário, e com ele o oráculo." },
+  { titulo: "Os Jogos Píticos (582 a.C.)",
+    texto: "Vejo atletas, músicos e poetas reunidos aos pés do monte. " +
+           "Os Jogos Píticos passam a ser realizados a cada quatro anos, em honra de Apolo." },
+  { titulo: "O fogo (548 a.C.)",
+    texto: "Vejo chamas no templo. As cidades gregas e até reis estrangeiros ajudam a pagar a reconstrução. " +
+           "O oráculo está no auge da fama." },
+  { titulo: "Os persas (480 a.C.)",
+    texto: "Vejo um exército imenso vindo do leste. Conta-se que raios e rochas caíram sobre os invasores " +
+           "e que o santuário foi poupado." },
+  { titulo: "Guerras e saques",
+    texto: "Vejo Filipe da Macedônia ganhar poder sobre Delfos depois das Guerras Sagradas. " +
+           "Depois vêm os gauleses, e mais tarde os romanos, que levam tesouros e estátuas." },
+  { titulo: "A queda",
+    texto: "Vejo o império se tornar cristão. As visitas diminuem, o templo se esvazia e, " +
+           "no fim do século IV d.C., os cultos antigos são proibidos. O fogo sagrado se apaga. " +
+           "Mas as palavras de Delfos continuam sendo lembradas." }
+];
+
+/* =====================================================================
+   ESTADO DO JOGO
+   ===================================================================== */
+const ouvidas = new Set();   // quais conversas já foram ouvidas
+let paginaVisao = 0;         // página atual da visão
+
+/* Atalho para pegar elementos pelo id */
+const $ = (id) => document.getElementById(id);
+
+/* Mostra uma tela e esconde as outras */
+function mostrarTela(id) {
+  document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+  $(id).classList.add("ativa");
+}
+
+/* =====================================================================
+   IMAGENS: usa o arquivo se informado, senão desenha uma reserva em pixels
+   ===================================================================== */
+function colocarImagem(cena, caminho, desenharReserva) {
+  // Remove imagem/canvas anterior (mas mantém a área clicável)
+  cena.querySelectorAll("img, canvas").forEach(e => e.remove());
+  let elemento;
+  if (caminho) {
+    elemento = new Image();
+    elemento.src = caminho;
+    elemento.alt = "";
+  } else {
+    elemento = document.createElement("canvas");
+    desenharReserva(elemento);
+  }
+  cena.prepend(elemento);
+}
+
+/* Pequena ajuda para desenhar retângulos de pixel */
+function ret(c, cor, x, y, w, h) { c.fillStyle = cor; c.fillRect(x, y, w, h); }
+
+/* ----- Desenho de reserva: cidade de Delfos (96x60 pixels) ----- */
+function desenharCidade(canvas) {
+  canvas.width = 96; canvas.height = 60;
+  const c = canvas.getContext("2d");
+  ret(c, "#9cc3dd", 0, 0, 96, 60);                    // céu
+  ret(c, "#7b6a58", 0, 14, 96, 22);                   // montanha
+  ret(c, "#8f7d68", 0, 22, 96, 14);
+  ret(c, "#6e8a4e", 0, 36, 96, 24);                   // chão
+  ret(c, "#c9b48a", 0, 48, 96, 12);                   // terraço
+  // casinhas e tesouros
+  [[6,40],[16,42],[70,40],[80,43],[88,41],[10,50],[76,51]].forEach(([x,y]) => {
+    ret(c, "#e4d9bf", x, y, 8, 6); ret(c, "#b5603f", x, y-2, 8, 2);
+  });
+  // TEMPLO DE APOLO (fica dentro da AREA_TEMPLO)
+  ret(c, "#b5603f", 30, 24, 36, 3);                   // telhado
+  ret(c, "#d8cdb0", 32, 21, 32, 3);
+  ret(c, "#ece5d3", 34, 18, 28, 3);
+  for (let i = 0; i < 8; i++) ret(c, "#f3eddc", 32 + i*4, 27, 2, 14);  // colunas
+  ret(c, "#d8cdb0", 30, 41, 36, 3);                   // base
+  ret(c, "#c1b595", 28, 44, 40, 3);
+  // cipreste
+  ret(c, "#2f5a34", 72, 28, 3, 12); ret(c, "#2f5a34", 20, 30, 3, 10);
+}
+
+/* ----- Desenho de reserva: Pítia com bola de cristal (48x32 pixels) ----- */
+function desenharPitia(canvas) {
+  canvas.width = 48; canvas.height = 32;
+  const c = canvas.getContext("2d");
+  ret(c, "#120e3c", 0, 0, 48, 32);                    // fundo noturno
+  ret(c, "#1b1650", 0, 14, 48, 18);
+  // estrelas (posições fixas)
+  [[4,3],[11,8],[19,2],[29,5],[36,9],[43,3],[8,16],[40,15],[24,9],[46,12]].forEach(([x,y]) => ret(c, "#fff6c8", x, y, 1, 1));
+  ret(c, "#2c2377", 0, 24, 48, 8);                    // mesa/chão
+  // capuz azul
+  ret(c, "#3f6fd1", 17, 6, 14, 3);
+  ret(c, "#3f6fd1", 15, 9, 18, 4);
+  ret(c, "#3f6fd1", 14, 13, 20, 12);
+  ret(c, "#2b4fa0", 14, 20, 4, 5); ret(c, "#2b4fa0", 30, 20, 4, 5);
+  // rosto
+  ret(c, "#e8a98c", 19, 11, 10, 7);
+  ret(c, "#14102e", 21, 13, 1, 2); ret(c, "#14102e", 26, 13, 1, 2);
+  // bola de cristal (brilhando)
+  ret(c, "#7fe3ff", 20, 19, 8, 6);
+  ret(c, "#bff4ff", 21, 19, 6, 2);
+  ret(c, "#ffffff", 22, 20, 2, 1);
+  ret(c, "#e8b84a", 19, 25, 10, 2);                   // suporte dourado
+}
+
+/* ----- Desenho de reserva para cada página da visão ----- */
+function desenharVisao(canvas) {
+  canvas.width = 96; canvas.height = 40;
+  const c = canvas.getContext("2d");
+  ret(c, "#120e3c", 0, 0, 96, 40);
+  for (let i = 0; i < 30; i++) ret(c, "#fff6c8", (i*37) % 96, (i*23) % 40, 1, 1);
+  // Cada página muda a cor do brilho para você perceber a troca
+  const cores = ["#7fe3ff","#e8b84a","#ff8a4a","#c0c0ff","#a0d080","#9a9ab0"];
+  ret(c, cores[paginaVisao % cores.length], 38, 12, 20, 16);
+  ret(c, "#120e3c", 42, 16, 12, 8);
+}
+
+/* =====================================================================
+   TELA: CIDADE
+   ===================================================================== */
+function abrirCidade() {
+  colocarImagem($("cenaCidade"), IMAGENS.cidade, desenharCidade);
+  // Posiciona a área clicável do templo sobre a imagem
+  const a = $("areaTemplo");
+  a.style.left   = AREA_TEMPLO.esquerda + "%";
+  a.style.top    = AREA_TEMPLO.topo + "%";
+  a.style.width  = AREA_TEMPLO.largura + "%";
+  a.style.height = AREA_TEMPLO.altura + "%";
+  mostrarTela("cidade");
+}
+
+/* =====================================================================
+   TELA: TEMPLO (conversa com a Pítia)
+   ===================================================================== */
+function abrirTemplo() {
+  colocarImagem($("cenaPitia"), IMAGENS.pitia, desenharPitia);
+  $("fala").textContent = "Aproxime-se, viajante. O deus ouve. O que deseja saber?";
+  desenharOpcoes();
+  mostrarTela("templo");
+}
+
+/* Cria os botões de conversa. Quando todas foram ouvidas, aparece o botão da visão. */
+function desenharOpcoes() {
+  const caixa = $("opcoes");
+  caixa.innerHTML = "";
+
+  CONVERSAS.forEach(conversa => {
+    const b = document.createElement("button");
+    b.textContent = conversa.botao;
+    if (ouvidas.has(conversa.id)) b.classList.add("ouvido");
+    b.onclick = () => {
+      $("fala").textContent = conversa.texto;
+      ouvidas.add(conversa.id);
+      desenharOpcoes();                  // atualiza (marca como ouvida / libera a visão)
+    };
+    caixa.appendChild(b);
+  });
+
+  // Nova opção: só aparece depois de ouvir TUDO
+  if (ouvidas.size === CONVERSAS.length) {
+    const v = document.createElement("button");
+    v.textContent = "Peça a visão do destino de Delfos";
+    v.classList.add("visao");
+    v.onclick = iniciarVisao;
+    caixa.appendChild(v);
+  }
+}
+
+/* =====================================================================
+   TELA: VISÃO
+   ===================================================================== */
+function iniciarVisao() {
+  paginaVisao = 0;
+  mostrarTela("visaoTela");
+  mostrarPaginaVisao();
+}
+
+function mostrarPaginaVisao() {
+  const item = VISAO[paginaVisao];
+  colocarImagem($("cenaVisao"), IMAGENS.visao[paginaVisao], desenharVisao);
+  $("visaoTitulo").textContent = item.titulo;
+  $("visaoTexto").textContent = item.texto;
+
+  const caixa = $("opcoesVisao");
+  caixa.innerHTML = "";
+  const b = document.createElement("button");
+  if (paginaVisao < VISAO.length - 1) {
+    b.textContent = "Continuar";
+    b.onclick = () => { paginaVisao++; mostrarPaginaVisao(); };
+  } else {
+    b.textContent = "Voltar ao templo";
+    b.onclick = abrirTemplo;
+  }
+  caixa.appendChild(b);
+}
+
+/* =====================================================================
+   LIGAÇÃO DOS BOTÕES
+   ===================================================================== */
+$("btnComecar").onclick = abrirCidade;
+$("btnMenu").onclick = () => mostrarTela("menu");
+$("btnSair").onclick = abrirCidade;
+$("areaTemplo").onclick = abrirTemplo;
+$("areaTemplo").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") abrirTemplo(); };
+</script>
+</body>
+</html>
