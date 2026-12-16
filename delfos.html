@@ -6,7 +6,6 @@
 <title>Delfos — O Oráculo</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 <style>
-  /* ===== CORES (mude aqui para mudar o visual todo) ===== */
   :root {
     --noite: #1b1650;
     --noite-clara: #2e2a7a;
@@ -113,30 +112,15 @@
 </main>
 
 <script>
-/* =====================================================================
-   JOGO DE DELFOS — JavaScript simples, tudo comentado.
-
-   COMO TROCAR AS IMAGENS:
-   1) Coloque os arquivos na mesma pasta deste HTML (ex.: delfos.png).
-   2) Escreva o nome do arquivo em IMAGENS, logo abaixo.
-   3) Se o campo ficar vazio ("") o jogo usa um desenho em pixels de reserva.
-   ===================================================================== */
 
 const IMAGENS = {
-  cidade: "",   // imagem pixelada de Delfos (a que você enviou, em pixel art)
-  pitia:  "",   // cena da Pítia com a bola de cristal (estilo vidente de Stardew)
-  // Imagens opcionais, uma para cada momento da visão (mesma ordem de VISAO):
+  cidade: "",  
+  pitia:  "", 
   visao: ["", "", "", "", "", ""]
 };
 
-/* Onde fica o templo clicável sobre a imagem da cidade (em % da imagem).
-   Se trocar a imagem, ajuste estes quatro números até cobrir o templo. */
 const AREA_TEMPLO = { esquerda: 30, topo: 24, largura: 40, altura: 30 };
 
-/* ---------------------------------------------------------------------
-   TEXTOS DA PÍTIA — cada item é uma opção de conversa.
-   Edite os textos à vontade.
-   --------------------------------------------------------------------- */
 const CONVERSAS = [
   {
     id: "ela",
@@ -162,10 +146,6 @@ const CONVERSAS = [
   }
 ];
 
-/* ---------------------------------------------------------------------
-   A VISÃO — acontecimentos de Delfos até a queda.
-   Cada item vira uma "página" da visão. Pode acrescentar ou remover.
-   --------------------------------------------------------------------- */
 const VISAO = [
   { titulo: "O começo",
     texto: "Vejo uma montanha e um dragão chamado Píton. Apolo o derrota e toma o lugar para si. " +
@@ -188,11 +168,8 @@ const VISAO = [
            "Mas as palavras de Delfos continuam sendo lembradas." }
 ];
 
-/* =====================================================================
-   ESTADO DO JOGO
-   ===================================================================== */
-const ouvidas = new Set();   // quais conversas já foram ouvidas
-let paginaVisao = 0;         // página atual da visão
+const ouvidas = new Set();   
+let paginaVisao = 0;         
 
 /* Atalho para pegar elementos pelo id */
 const $ = (id) => document.getElementById(id);
@@ -203,9 +180,6 @@ function mostrarTela(id) {
   $(id).classList.add("ativa");
 }
 
-/* =====================================================================
-   IMAGENS: usa o arquivo se informado, senão desenha uma reserva em pixels
-   ===================================================================== */
 function colocarImagem(cena, caminho, desenharReserva) {
   // Remove imagem/canvas anterior (mas mantém a área clicável)
   cena.querySelectorAll("img, canvas").forEach(e => e.remove());
@@ -221,10 +195,8 @@ function colocarImagem(cena, caminho, desenharReserva) {
   cena.prepend(elemento);
 }
 
-/* Pequena ajuda para desenhar retângulos de pixel */
 function ret(c, cor, x, y, w, h) { c.fillStyle = cor; c.fillRect(x, y, w, h); }
 
-/* ----- Desenho de reserva: cidade de Delfos (96x60 pixels) ----- */
 function desenharCidade(canvas) {
   canvas.width = 96; canvas.height = 60;
   const c = canvas.getContext("2d");
@@ -237,7 +209,6 @@ function desenharCidade(canvas) {
   [[6,40],[16,42],[70,40],[80,43],[88,41],[10,50],[76,51]].forEach(([x,y]) => {
     ret(c, "#e4d9bf", x, y, 8, 6); ret(c, "#b5603f", x, y-2, 8, 2);
   });
-  // TEMPLO DE APOLO (fica dentro da AREA_TEMPLO)
   ret(c, "#b5603f", 30, 24, 36, 3);                   // telhado
   ret(c, "#d8cdb0", 32, 21, 32, 3);
   ret(c, "#ece5d3", 34, 18, 28, 3);
@@ -248,7 +219,6 @@ function desenharCidade(canvas) {
   ret(c, "#2f5a34", 72, 28, 3, 12); ret(c, "#2f5a34", 20, 30, 3, 10);
 }
 
-/* ----- Desenho de reserva: Pítia com bola de cristal (48x32 pixels) ----- */
 function desenharPitia(canvas) {
   canvas.width = 48; canvas.height = 32;
   const c = canvas.getContext("2d");
@@ -283,10 +253,6 @@ function desenharVisao(canvas) {
   ret(c, cores[paginaVisao % cores.length], 38, 12, 20, 16);
   ret(c, "#120e3c", 42, 16, 12, 8);
 }
-
-/* =====================================================================
-   TELA: CIDADE
-   ===================================================================== */
 function abrirCidade() {
   colocarImagem($("cenaCidade"), IMAGENS.cidade, desenharCidade);
   // Posiciona a área clicável do templo sobre a imagem
@@ -297,18 +263,12 @@ function abrirCidade() {
   a.style.height = AREA_TEMPLO.altura + "%";
   mostrarTela("cidade");
 }
-
-/* =====================================================================
-   TELA: TEMPLO (conversa com a Pítia)
-   ===================================================================== */
 function abrirTemplo() {
   colocarImagem($("cenaPitia"), IMAGENS.pitia, desenharPitia);
   $("fala").textContent = "Aproxime-se, viajante. O deus ouve. O que deseja saber?";
   desenharOpcoes();
   mostrarTela("templo");
 }
-
-/* Cria os botões de conversa. Quando todas foram ouvidas, aparece o botão da visão. */
 function desenharOpcoes() {
   const caixa = $("opcoes");
   caixa.innerHTML = "";
@@ -335,9 +295,6 @@ function desenharOpcoes() {
   }
 }
 
-/* =====================================================================
-   TELA: VISÃO
-   ===================================================================== */
 function iniciarVisao() {
   paginaVisao = 0;
   mostrarTela("visaoTela");
@@ -362,10 +319,6 @@ function mostrarPaginaVisao() {
   }
   caixa.appendChild(b);
 }
-
-/* =====================================================================
-   LIGAÇÃO DOS BOTÕES
-   ===================================================================== */
 $("btnComecar").onclick = abrirCidade;
 $("btnMenu").onclick = () => mostrarTela("menu");
 $("btnSair").onclick = abrirCidade;
